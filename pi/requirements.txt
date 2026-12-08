@@ -1,0 +1,7 @@
+paho-mqtt==1.6.1
+RPLCD==1.3.0
+gpiozero
+opencv-python>=4.8
+numpy
+python-dotenv>=1.0.0
+# picamera2 is installed system-wide on Raspberry Pi OS — do not pip install it

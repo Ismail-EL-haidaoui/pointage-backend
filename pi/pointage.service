@@ -1,0 +1,18 @@
+[Unit]
+Description=Pointage Face Recognition Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ismail
+WorkingDirectory=/home/ismail/face_model
+EnvironmentFile=/home/ismail/face_model/.env
+ExecStart=/home/ismail/face_model/venv/bin/python main.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
