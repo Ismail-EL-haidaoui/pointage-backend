@@ -2,7 +2,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, users, logs, alerts, dashboard
+from app.routers import auth, users, logs, alerts, dashboard, live
 from app.mqtt.client import mqtt_client
 from app.mqtt import handlers
 from app.core.config import settings
@@ -33,6 +33,7 @@ app.include_router(users.router)
 app.include_router(logs.router)
 app.include_router(alerts.router)
 app.include_router(dashboard.router)
+app.include_router(live.router)
 
 
 @app.get("/")

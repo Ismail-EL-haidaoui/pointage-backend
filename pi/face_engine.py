@@ -10,7 +10,7 @@ MIN_FACE = 80  # minimum face width in pixels
 class FaceEngine:
     def __init__(self, det_score=0.8):
         self.det = cv2.FaceDetectorYN.create(
-            str(MODELS / "face_detection_yunet_2023mar.onnx"), "", (320, 320), det_score, 0.3, 5000)
+            str(MODELS / "face_detection_yunet_2023mar_int8.onnx"), "", (320, 320), det_score, 0.3, 5000)
         self.rec = cv2.FaceRecognizerSF.create(
             str(MODELS / "face_recognition_sface_2021dec.onnx"), "")
 

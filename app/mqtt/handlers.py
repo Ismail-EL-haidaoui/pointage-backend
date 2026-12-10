@@ -35,6 +35,12 @@ async def _dispatch(topic: str, payload: bytes):
     elif topic.endswith("/gallery/state"):
         await _handle_gallery_state(data)
     elif topic.endswith("/status"):
+        from app.routers.live import broadcast
+        broadcast({
+            "type": "pi_status",
+            "status": data.get("status", "unknown"),
+            "ts": datetime.now(timezone.utc).isoformat(),
+        })
         print(f"[MQTT] Device status: {data}")
 
 
@@ -74,6 +80,17 @@ async def _handle_identify(data: dict):
 
         await db.commit()
 
+    from app.routers.live import broadcast
+    broadcast({
+        "type": "identify",
+        "decision": decision,
+        "user_id": user_id,
+        "name": name,
+        "category": category,
+        "score": score,
+        "req_id": req_id,
+        "ts": datetime.now(timezone.utc).isoformat(),
+    })
     mqtt_client.publish_decision(req_id, decision, name, category)
     print(f"[MQTT] Identify: user={user_id}, decision={decision}, score={score}")
 
@@ -94,6 +111,14 @@ async def _handle_enroll_status(data: dict):
         if state in ("done", "failed"):
             session.ended_at = datetime.now(timezone.utc)
         await db.commit()
+        from app.routers.live import broadcast
+        broadcast({
+            "type": "enroll_status",
+            "session": session_id,
+            "state": state,
+            "embeddings_count": count,
+            "ts": datetime.now(timezone.utc).isoformat(),
+        })
 
         # Mark user as enrolled when done — get user_id from the session record
         if state == "done":
@@ -107,6 +132,13 @@ async def _handle_enroll_status(data: dict):
 async def _handle_gallery_state(data: dict):
     enrolled_ids = data.get("enrolled_ids", [])
     model_version = data.get("model_version", "")
+    from app.routers.live import broadcast
+    broadcast({
+        "type": "gallery_state",
+        "enrolled_ids": enrolled_ids,
+        "count": len(enrolled_ids),
+        "ts": datetime.now(timezone.utc).isoformat(),
+    })
     print(
         f"[MQTT] Gallery state from Pi: {len(enrolled_ids)} users enrolled, model={model_version}"
     )

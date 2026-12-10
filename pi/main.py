@@ -61,15 +61,17 @@ def _on_decision(payload: dict):
 
 def _display_decision(lcd: LCD, payload: dict):
     decision = payload.get("decision", "unknown")
-    name     = payload.get("name", "")
+    name     = payload.get("name", "Unknown")
+    category = payload.get("category", "")
+
     if decision == "authorized":
-        lcd.show("AUTHORIZED", name[:16])
-        log.info(f"AUTHORIZED — {name}")
+        lcd.show(">> AUTHORIZED <<", name[:15])
+        log.info(f"AUTHORIZED — {name} ({category})")
     elif decision == "forbidden":
-        lcd.show("FORBIDDEN", name[:16])
-        log.info(f"FORBIDDEN — {name}")
+        lcd.show("!! FORBIDDEN !!", name[:15])
+        log.info(f"FORBIDDEN — {name} ({category})")
     else:
-        lcd.show("UNKNOWN", "Not registered")
+        lcd.show("?? UNKNOWN ??", "Not registered")
         log.info("UNKNOWN — not registered")
 
 
@@ -127,8 +129,7 @@ def main():
         # ---- IDLE ----
         if current == STATE_IDLE:
             if enroll.enrolling:
-                # Show enrolling status and wait — don't trigger scans
-                lcd.show("Enrolling...", "Please wait")
+                # Enrollment in progress — stay silent, enroll service owns the LCD
                 time.sleep(0.2)
                 continue
 

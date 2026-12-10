@@ -1,17 +1,24 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getUsers, createUser, updateUser, deleteUser, enrollUser } from '../api'
+import { getUsers, createUser, updateUser, deleteUser, enrollUser, getEnrollSession } from '../api'
 import Badge from '../components/Badge'
-import type { User } from '../types'
+import type { User, EnrollSession } from '../types'
 
 const empty = { name: '', category: 'student', status: 'active' }
+const PI_HOSTNAME = import.meta.env.VITE_PI_HOSTNAME ?? 'pointage.local'
+const STREAM_PORT = import.meta.env.VITE_STREAM_PORT ?? '8080'
+const STREAM_URL  = `http://${PI_HOSTNAME}:${STREAM_PORT}/stream`
 
 export default function Users() {
   const qc = useQueryClient()
-  const [search, setSearch] = useState('')
-  const [modal, setModal] = useState<'create' | 'edit' | null>(null)
-  const [form, setForm] = useState<any>(empty)
-  const [enrollMsg, setEnrollMsg] = useState<string | null>(null)
+  const [search, setSearch]   = useState('')
+  const [modal, setModal]     = useState<'create' | 'edit' | null>(null)
+  const [form, setForm]       = useState<any>(empty)
+
+  // Enroll stream state
+  const [enrolling, setEnrolling]       = useState<{ userId: string; sessionId: string; userName: string } | null>(null)
+  const [sessionState, setSessionState] = useState<EnrollSession | null>(null)
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const { data: users = [], isLoading } = useQuery<User[]>({
     queryKey: ['users'],
@@ -35,8 +42,46 @@ export default function Users() {
 
   const enrollMut = useMutation({
     mutationFn: (id: string) => enrollUser(id),
-    onSuccess: (_, id) => setEnrollMsg(`Enroll command sent for user ${id}`),
+    onSuccess: (res, userId) => {
+      const sessionId = res.data.session
+      const user = users.find(u => u.id === userId)
+      setEnrolling({ userId, sessionId, userName: user?.name ?? userId })
+      setSessionState(null)
+    },
   })
+
+  // Keep a ref to enrolling so the interval callback always has current values
+  const enrollingRef = useRef<{ userId: string; sessionId: string; userName: string } | null>(null)
+  useEffect(() => { enrollingRef.current = enrolling }, [enrolling])
+
+  // Poll session state while enrolling
+  useEffect(() => {
+    if (!enrolling) return
+
+    pollRef.current = setInterval(async () => {
+      const current = enrollingRef.current
+      if (!current) return
+      try {
+        const res = await getEnrollSession(current.userId, current.sessionId)
+        const s: EnrollSession = res.data
+        setSessionState(s)
+        if (s.state === 'done' || s.state === 'failed') {
+          clearInterval(pollRef.current!)
+          qc.invalidateQueries({ queryKey: ['users'] })
+        }
+      } catch {
+        // session may not exist yet on first poll
+      }
+    }, 1500)
+
+    return () => clearInterval(pollRef.current!)
+  }, [enrolling])
+
+  function closeEnrollModal() {
+    clearInterval(pollRef.current!)
+    setEnrolling(null)
+    setSessionState(null)
+  }
 
   const filtered = users.filter(u =>
     u.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -58,6 +103,13 @@ export default function Users() {
     else updateMut.mutate({ id: form.id, d: { name: form.name, category: form.category, status: form.status } })
   }
 
+  const stateColor = {
+    pending:   'text-gray-500',
+    capturing: 'text-blue-600',
+    done:      'text-green-600',
+    failed:    'text-red-600',
+  }
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -69,13 +121,6 @@ export default function Users() {
           + New User
         </button>
       </div>
-
-      {enrollMsg && (
-        <div className="mb-4 bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-2 rounded-lg flex justify-between">
-          {enrollMsg}
-          <button onClick={() => setEnrollMsg(null)}>✕</button>
-        </div>
-      )}
 
       <div className="mb-4">
         <input
@@ -102,17 +147,21 @@ export default function Users() {
               <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-400">No users found</td></tr>
             ) : filtered.map(u => (
               <tr key={u.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3 font-mono text-xs text-gray-500">{u.id}</td>
+                <td className="px-4 py-3 font-mono text-xs text-gray-500">{u.id.slice(0, 8)}…</td>
                 <td className="px-4 py-3 font-medium text-gray-800">{u.name}</td>
                 <td className="px-4 py-3"><Badge value={u.category} /></td>
                 <td className="px-4 py-3"><Badge value={u.status} /></td>
-                <td className="px-4 py-3">
-                  {u.face_enrolled ? '✅ Yes' : '❌ No'}
-                </td>
+                <td className="px-4 py-3">{u.face_enrolled ? '✅ Yes' : '❌ No'}</td>
                 <td className="px-4 py-3">
                   <div className="flex gap-2">
                     <button onClick={() => openEdit(u)} className="text-blue-600 hover:underline text-xs">Edit</button>
-                    <button onClick={() => enrollMut.mutate(u.id)} className="text-green-600 hover:underline text-xs">Enroll</button>
+                    <button
+                      onClick={() => enrollMut.mutate(u.id)}
+                      disabled={enrollMut.isPending}
+                      className="text-green-600 hover:underline text-xs disabled:opacity-40"
+                    >
+                      Enroll
+                    </button>
                     <button onClick={() => handleDelete(u)} className="text-red-500 hover:underline text-xs">Delete</button>
                   </div>
                 </td>
@@ -122,7 +171,69 @@ export default function Users() {
         </table>
       </div>
 
-      {/* Modal */}
+      {/* Enrollment live stream modal */}
+      {enrolling && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-lg">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-gray-800">
+                Enrolling — {enrolling.userName}
+              </h3>
+              {(sessionState?.state === 'done' || sessionState?.state === 'failed') && (
+                <button onClick={closeEnrollModal} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+              )}
+            </div>
+
+            {/* Live stream */}
+            <div className="rounded-xl overflow-hidden bg-black mb-4 aspect-video flex items-center justify-center">
+              <img
+                src={STREAM_URL}
+                alt="Live enrollment feed"
+                className="w-full h-full object-contain"
+                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+              />
+            </div>
+
+            {/* Status */}
+            <div className="text-center">
+              {!sessionState && (
+                <p className="text-gray-500 text-sm">Starting enrollment…</p>
+              )}
+              {sessionState && (
+                <>
+                  <p className={`font-semibold text-sm capitalize ${stateColor[sessionState.state]}`}>
+                    {sessionState.state === 'capturing' && `Capturing… ${sessionState.embeddings_count} frames captured`}
+                    {sessionState.state === 'done' && '✅ Enrollment complete!'}
+                    {sessionState.state === 'failed' && '❌ Enrollment failed — try again'}
+                    {sessionState.state === 'pending' && 'Waiting for Pi…'}
+                  </p>
+                  {sessionState.state === 'capturing' && (
+                    <div className="mt-2 w-full bg-gray-200 rounded-full h-2">
+                      <div
+                        className="bg-blue-500 h-2 rounded-full transition-all"
+                        style={{ width: `${Math.min(100, (sessionState.embeddings_count / 15) * 100)}%` }}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {(sessionState?.state === 'done' || sessionState?.state === 'failed') && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  onClick={closeEnrollModal}
+                  className="px-6 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700"
+                >
+                  Close
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Create / Edit modal */}
       {modal && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md">

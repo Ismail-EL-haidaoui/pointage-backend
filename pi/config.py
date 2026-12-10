@@ -44,5 +44,8 @@ SCAN_COOLDOWN_S    = float(_get("SCAN_COOLDOWN_S",    "3.0"))
 LCD_DISPLAY_S      = float(_get("LCD_DISPLAY_S",      "4.0"))
 DECISION_TIMEOUT_S = float(_get("DECISION_TIMEOUT_S", "10.0"))
 
+# --- MJPEG stream ---
+STREAM_PORT = int(_get("STREAM_PORT", "8080"))
+
 # --- Logging ---
 LOG_LEVEL = _get("LOG_LEVEL", "INFO")

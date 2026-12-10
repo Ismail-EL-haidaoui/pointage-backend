@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -79,6 +79,25 @@ async def delete_user(
     await db.delete(user)
     await db.commit()
 
+
+@router.get("/{user_id}/enroll-session/{session_id}", response_model=None)
+async def get_enroll_session(
+    user_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: Admin = Depends(get_current_admin),
+):
+    from app.schemas.enroll_session import EnrollSessionOut
+    from sqlalchemy import text
+    # Use raw SQL to bypass SQLAlchemy identity cache and always get fresh data
+    row = await db.execute(
+        text("SELECT session, user_id, state, embeddings_count, started_at, ended_at FROM enroll_sessions WHERE session = :sid"),
+        {"sid": session_id}
+    )
+    record = row.mappings().one_or_none()
+    if not record or record["user_id"] != user_id:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return dict(record)
 
 @router.post("/{user_id}/enroll", status_code=status.HTTP_202_ACCEPTED)
 async def trigger_enroll(

@@ -19,6 +19,7 @@ T_DECISION      = f"pointage/{DEVICE_ID}/decision"
 T_ENROLL_CMD    = f"pointage/{DEVICE_ID}/enroll/cmd"
 T_ENROLL_STATUS = f"pointage/{DEVICE_ID}/enroll/status"
 T_GALLERY_STATE = f"pointage/{DEVICE_ID}/gallery/state"
+T_UNENROLL      = f"pointage/{DEVICE_ID}/unenroll"
 T_STATUS        = f"pointage/{DEVICE_ID}/status"
 
 
@@ -35,6 +36,7 @@ class PiMQTTClient:
 
         self._decision_callbacks   = []
         self._enroll_cmd_callbacks = []
+        self._unenroll_callbacks   = []
         self._connected            = threading.Event()
         self._running              = False
 
@@ -75,6 +77,7 @@ class PiMQTTClient:
             log.info(f"Connected to {BROKER}:{PORT}")
             client.subscribe(T_DECISION,   qos=1)
             client.subscribe(T_ENROLL_CMD, qos=1)
+            client.subscribe(T_UNENROLL,   qos=1)
             client.publish(T_STATUS, json.dumps({"status": "online"}), qos=1, retain=True)
             self._connected.set()
         else:
@@ -105,6 +108,12 @@ class PiMQTTClient:
                     cb(payload)
                 except Exception as e:
                     log.error(f"Enroll cmd callback error: {e}")
+        elif msg.topic == T_UNENROLL:
+            for cb in self._unenroll_callbacks:
+                try:
+                    cb(payload)
+                except Exception as e:
+                    log.error(f"Unenroll callback error: {e}")
 
     # ------------------------------------------------------------------
     # Subscribe helpers
@@ -114,6 +123,9 @@ class PiMQTTClient:
 
     def on_enroll_cmd(self, callback):
         self._enroll_cmd_callbacks.append(callback)
+
+    def on_unenroll_cmd(self, callback):
+        self._unenroll_callbacks.append(callback)
 
     # ------------------------------------------------------------------
     # Publish helpers

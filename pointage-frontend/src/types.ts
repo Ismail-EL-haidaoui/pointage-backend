@@ -38,3 +38,11 @@ export interface DashboardSummary {
   today_passages: number
   pending_alerts: number
 }
+export interface EnrollSession {
+  session: string
+  user_id: string
+  state: 'pending' | 'capturing' | 'done' | 'failed'
+  embeddings_count: number
+  started_at: string | null
+  ended_at: string | null
+}

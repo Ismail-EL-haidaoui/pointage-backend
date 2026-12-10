@@ -1,4 +1,119 @@
-﻿# Pointage Backend
+﻿# Docker Quick-Start
+
+The full server-side stack (backend, frontend, PostgreSQL, Mosquitto) runs with a single command.
+
+## Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running
+
+---
+
+## Step 1 — Generate Mosquitto password file
+
+The broker requires authentication. Generate hashed passwords using a temporary Docker container (no local Mosquitto installation needed).
+
+Run these two commands from the project root, replacing the passwords with your own:
+
+```bash
+# Add the backend server user
+docker run --rm -v "${PWD}/mosquitto:/mosquitto/config" eclipse-mosquitto:2 \
+  mosquitto_passwd -b /mosquitto/config/passwd server YOUR_SERVER_PASSWORD
+
+# Add the Raspberry Pi user
+docker run --rm -v "${PWD}/mosquitto:/mosquitto/config" eclipse-mosquitto:2 \
+  mosquitto_passwd -b /mosquitto/config/passwd pi01 YOUR_PI_PASSWORD
+```
+
+> **Windows PowerShell:** replace `${PWD}` with `${pwd}` (lowercase).
+
+---
+
+## Step 2 — Create .env
+
+```bash
+cp .env.example .env   # Linux / macOS
+copy .env.example .env  # Windows
+```
+
+Edit `.env` and set:
+- `POSTGRES_PASSWORD` — any secure password
+- `SECRET_KEY` — run `python -c "import secrets; print(secrets.token_hex(32))"` to generate one
+- `MQTT_PASSWORD` — the same password you used for the `server` user in Step 1
+- Keep `MQTT_USERNAME=server` and `MQTT_DEVICE_ID=pi01`
+
+---
+
+## Step 3 — Build and start the stack
+
+```bash
+docker compose up -d --build
+```
+
+This builds the backend and frontend images, then starts all four containers. On subsequent runs after code changes, re-run with `--build` to rebuild affected images.
+
+---
+
+## Step 4 — View logs
+
+```bash
+docker compose logs -f           # all services
+docker compose logs -f backend   # backend only
+docker compose logs -f broker    # MQTT broker only
+```
+
+---
+
+## Step 5 — Create the first admin account
+
+```bash
+docker compose exec backend python scripts/create_admin.py
+```
+
+---
+
+## Step 6 — Run migrations manually (if needed)
+
+Migrations run automatically on container startup. To run them manually:
+
+```bash
+docker compose exec backend alembic upgrade head
+```
+
+---
+
+## Step 7 — Stop the stack
+
+```bash
+docker compose down          # stops containers, keeps data volumes
+docker compose down -v       # stops containers AND deletes all data volumes
+```
+
+---
+
+## Ports
+
+| Service  | Host port | URL                        |
+|----------|-----------|----------------------------|
+| Frontend | 5173      | http://localhost:5173       |
+| Backend  | 8000      | http://localhost:8000/docs  |
+| Database | 5432      | localhost:5432              |
+| Broker   | 1883      | localhost:1883              |
+
+---
+
+## Pi configuration
+
+The Raspberry Pi connects to the broker over your LAN. In `pi/.env`, set:
+
+```
+BROKER_IP=<your machine's LAN IP>   # e.g. 192.168.1.10
+MQTT_USERNAME=pi01
+MQTT_PASSWORD=YOUR_PI_PASSWORD       # the password from Step 1
+```
+
+---
+
+# Pointage Backend
 
 FastAPI backend for the IoT facial recognition attendance system.
 

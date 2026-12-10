@@ -1,0 +1,7 @@
+# deploy.cfg — SSH connection settings used by deploy.ps1
+# Copy this to deploy.cfg and fill in your values.
+# deploy.cfg is git-ignored. This example file is safe to commit.
+
+PI_USER=ismail
+PI_IP=pointage.local
+REMOTE_DIR=/home/ismail/face_model

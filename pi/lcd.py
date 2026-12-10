@@ -8,6 +8,7 @@ try:
 except Exception:
     _LCD_AVAILABLE = False
 
+import threading
 from config import LCD_ADDRESS, LCD_PORT, LCD_COLS, LCD_ROWS
 from logger import get_logger
 
@@ -16,6 +17,7 @@ log = get_logger("lcd")
 
 class LCD:
     def __init__(self):
+        self._lock = threading.Lock()
         self._lcd = None
         if _LCD_AVAILABLE:
             try:
@@ -40,15 +42,16 @@ class LCD:
         l1 = line1[:LCD_COLS - 1].ljust(LCD_COLS - 1)
         l2 = line2[:LCD_COLS - 1].ljust(LCD_COLS - 1)
         log.info(f"Display: '{l1.strip()}' | '{l2.strip()}'")
-        if self._lcd:
-            try:
-                self._lcd.clear()
-                self._lcd.cursor_pos = (0, 0)
-                self._lcd.write_string(l1)
-                self._lcd.cursor_pos = (1, 0)
-                self._lcd.write_string(l2)
-            except Exception as e:
-                log.warning(f"Write error: {e}")
+        with self._lock:
+            if self._lcd:
+                try:
+                    self._lcd.clear()
+                    self._lcd.cursor_pos = (0, 0)
+                    self._lcd.write_string(l1)
+                    self._lcd.cursor_pos = (1, 0)
+                    self._lcd.write_string(l2)
+                except Exception as e:
+                    log.warning(f"Write error: {e}")
 
     def clear(self):
         if self._lcd:

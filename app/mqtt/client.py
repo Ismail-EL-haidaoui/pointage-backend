@@ -1,4 +1,4 @@
-﻿import json
+import json
 import threading
 import paho.mqtt.client as mqtt
 from app.core.config import settings
@@ -54,6 +54,11 @@ class MQTTClient:
             {"req_id": req_id, "decision": decision, "name": name, "category": category}
         )
         self.client.publish(f"pointage/{device}/decision", payload, qos=1)
+
+    def publish_unenroll(self, user_id: str):
+        device = settings.MQTT_DEVICE_ID
+        payload = json.dumps({"user_id": user_id})
+        self.client.publish(f"pointage/{device}/unenroll", payload, qos=1)
 
     def publish_enroll_command(self, session: str, user_id: str, n_photos: int = 15):
         device = settings.MQTT_DEVICE_ID
